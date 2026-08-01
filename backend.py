@@ -20,6 +20,10 @@ def add_header(response):
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
     return response
 
+@app.route("/")
+def serve_index():
+    return app.send_static_file("index.html")
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("SandeepsTradeBackend")
 
@@ -1517,17 +1521,16 @@ Feel free to ask me specifically about Stop Loss, Targets, Market Structure, or 
 
     return jsonify({"success": True, "reply": reply})
 
+# Start scanner thread for cloud WSGI deployments (Render / Gunicorn)
+try:
+    if not any(t.name == "MarketScannerThread" for t in threading.enumerate()):
+        scanner_th = threading.Thread(target=run_market_scanner, name="MarketScannerThread", daemon=True)
+        scanner_th.start()
+        logger.info("Market Scanner Thread started for Cloud Deployment.")
+except Exception as _th_err:
+    logger.error(f"Scanner thread init error: {_th_err}")
+
 if __name__ == "__main__":
-    logger.info("Starting Sandeeps Trade Python Backend on http://0.0.0.0:5000")
-    
-    # Start background scanner thread (only in main process, preventing reloader duplication)
-    if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or not app.debug:
-        # Sync instruments list from Zerodha to tickers.json dynamically on start
-        kite = get_kite_client()
-        if kite:
-            threading.Thread(target=sync_zerodha_tickers, args=(kite,), daemon=True).start()
-            
-        scanner_thread = threading.Thread(target=run_market_scanner, daemon=True)
-        scanner_thread.start()
-        
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    logger.info(f"Starting Sandeeps Trade Python Backend on port {port}")
+    app.run(host="0.0.0.0", port=port, debug=False)
