@@ -2,8 +2,7 @@
 // Integrates HTML UI, Python API configs, Zerodha Session logins, Chart plotting, and Order handlers.
 // Declared globally for direct use.
 
-// Start Application Orchestration
-  const BACKEND_URL = 'http://127.0.0.1:5000';
+  const BACKEND_URL = (window.location.origin && !window.location.origin.includes('127.0.0.1') && !window.location.origin.includes('localhost') && window.location.origin.startsWith('http')) ? window.location.origin : 'http://127.0.0.1:5000';
 
   // 1. Instantiate Canvas Chart
   const chart = new TradingChart('tradingChart');
