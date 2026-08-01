@@ -19,6 +19,20 @@
   </script>
 </head>
 <body>
+  <!-- Security PIN Lock Overlay -->
+  <div id="pinLockOverlay" style="position: fixed; inset: 0; background: rgba(5, 7, 13, 0.98); z-index: 999999; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(10px);">
+    <div style="background: hsla(223, 20%, 10%, 0.95); border: 1px solid var(--border-color-glow); padding: 2rem; border-radius: 12px; max-width: 360px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.8);">
+      <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🔐</div>
+      <h2 style="color: var(--color-cyan); font-size: 1.1rem; font-weight: 800; margin-bottom: 0.3rem;">Sandeeps Trade Security Lock</h2>
+      <p style="color: var(--text-muted); font-size: 0.75rem; margin-bottom: 1.2rem;">Enter your 4-Digit Security PIN to access dashboard.</p>
+      
+      <div style="display: flex; flex-direction: column; gap: 0.8rem;">
+        <input type="password" id="securityPinInput" maxlength="4" placeholder="••••" style="background: hsla(223, 20%, 6%, 0.9); border: 1px solid var(--border-color); color: var(--color-cyan); font-size: 1.5rem; text-align: center; letter-spacing: 0.4rem; padding: 0.6rem; border-radius: 8px; outline: none; font-weight: 800;" autocomplete="off" />
+        <div id="pinErrorMsg" style="font-size: 0.7rem; color: #f43f5e; display: none; font-weight: 700;"></div>
+        <button id="unlockPinBtn" class="btn" style="background: var(--color-cyan); color: black; font-weight: 800; font-size: 0.85rem; padding: 0.65rem; border: none; border-radius: 8px; cursor: pointer; text-transform: uppercase;">Unlock Dashboard</button>
+      </div>
+    </div>
+  </div>
 
   <!-- App Header -->
   <header>
@@ -411,7 +425,7 @@
   <script src="rules.js"></script>
   <script src="chart.js"></script>
   <script src="strategy.js"></script>
-  <script src="main.js?v=774"></script>
+  <script src="main.js?v=775"></script>
 
 </body>
 </html>

@@ -137,6 +137,16 @@ def save_config():
     else:
         return jsonify({"success": False, "error": "Failed to save configuration"}), 500
 
+SECURITY_PIN = "1283"
+
+@app.route("/api/verify-pin", methods=["POST"])
+def verify_pin():
+    data = request.json or {}
+    pin = str(data.get("pin", "")).strip()
+    if pin == SECURITY_PIN:
+        return jsonify({"success": True, "message": "PIN verified successfully!"})
+    return jsonify({"success": False, "error": "Incorrect Security PIN. Access Denied."}), 401
+
 @app.route("/api/test-telegram", methods=["POST"])
 def test_telegram():
     success, msg = send_telegram_notification("🔔 <b>Sandeeps Trade Alert Bot</b> is successfully connected to your phone!")

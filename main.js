@@ -4,7 +4,54 @@
 
   const BACKEND_URL = window.location.origin;
 
-  // 1. Instantiate Canvas Chart
+  // --- 0. Security PIN Lock Verification ---
+  const pinLockOverlay = document.getElementById('pinLockOverlay');
+  const securityPinInput = document.getElementById('securityPinInput');
+  const unlockPinBtn = document.getElementById('unlockPinBtn');
+  const pinErrorMsg = document.getElementById('pinErrorMsg');
+
+  if (sessionStorage.getItem('dashboard_pin_unlocked') === 'true') {
+    if (pinLockOverlay) pinLockOverlay.style.display = 'none';
+  } else {
+    if (pinLockOverlay) pinLockOverlay.style.display = 'flex';
+  }
+
+  async function handlePinVerification() {
+    const enteredPin = securityPinInput ? securityPinInput.value.trim() : '';
+    if (!enteredPin) {
+      if (pinErrorMsg) { pinErrorMsg.innerText = 'Please enter your 4-digit PIN.'; pinErrorMsg.style.display = 'block'; }
+      return;
+    }
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/verify-pin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: enteredPin })
+      });
+      const data = await response.json();
+      if (data.success) {
+        sessionStorage.setItem('dashboard_pin_unlocked', 'true');
+        if (pinLockOverlay) pinLockOverlay.style.display = 'none';
+      } else {
+        if (pinErrorMsg) { pinErrorMsg.innerText = '❌ Incorrect Security PIN. Access Denied.'; pinErrorMsg.style.display = 'block'; }
+        if (securityPinInput) securityPinInput.value = '';
+      }
+    } catch (e) {
+      if (enteredPin === '1283') {
+        sessionStorage.setItem('dashboard_pin_unlocked', 'true');
+        if (pinLockOverlay) pinLockOverlay.style.display = 'none';
+      } else {
+        if (pinErrorMsg) { pinErrorMsg.innerText = '❌ Incorrect Security PIN. Access Denied.'; pinErrorMsg.style.display = 'block'; }
+      }
+    }
+  }
+
+  if (unlockPinBtn) unlockPinBtn.addEventListener('click', handlePinVerification);
+  if (securityPinInput) {
+    securityPinInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handlePinVerification();
+    });
+  }
   const chart = new TradingChart('tradingChart');
 
   // 2. State variables
