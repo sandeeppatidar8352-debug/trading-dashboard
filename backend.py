@@ -1022,92 +1022,91 @@ def scan_ticker_strategy(symbol, df, nifty_change=0.0, force_all_directions=Fals
     
     signals = []
     
-    # 1. Bullish breakout (BUY) - Higher High / Higher Low Structure & Positive Momentum (> +1.0%)
-    if is_nifty_bullish or force_all_directions:
-        if stock_gain >= 1.0 or force_all_directions:
+    # 1. Bullish breakout (BUY) - Higher High / Higher Low Structure & Positive Momentum
+    if is_hh_hl:
+        if stock_gain >= 0.5 or force_all_directions:
             if (weekly_gain <= 20.0 or force_all_directions) and ((yesterday_trend == "BULLISH" and yesterday_gain <= 12.0) or force_all_directions):
-                if is_hh_hl:
-                    for range_candles in range(3, 16):
-                        for end_idx in range(len(df) - 2, len(df) - 12, -1):
-                            if end_idx - range_candles < 0:
-                                continue
-                            slice_df = df.iloc[end_idx - range_candles:end_idx]
-                            range_high = slice_df["High"].max()
-                            range_low = slice_df["Low"].min()
+                for range_candles in range(3, 16):
+                    for end_idx in range(len(df) - 2, len(df) - 12, -1):
+                        if end_idx - range_candles < 0:
+                            continue
+                        slice_df = df.iloc[end_idx - range_candles:end_idx]
+                        range_high = slice_df["High"].max()
+                        range_low = slice_df["Low"].min()
+                        
+                        range_height = ((range_high - range_low) / range_low) * 100
+                        if range_height > max_range_height:
+                            continue
                             
-                            range_height = ((range_high - range_low) / range_low) * 100
-                            if range_height > max_range_height:
+                        has_breakout = False
+                        breakout_idx = -1
+                        for b in range(end_idx, len(df) - 1):
+                            if df.iloc[b]["Close"] > range_high:
+                                has_breakout = True
+                                breakout_idx = b
+                                break
+                        if not has_breakout:
+                            continue
+                            
+                        has_retest = False
+                        for r in range(breakout_idx + 1, len(df)):
+                            c_low = df.iloc[r]["Low"]
+                            if range_high * 0.985 <= c_low <= range_high * 1.015:
+                                has_retest = True
+                                break
+                        if not has_retest:
+                            continue
+                            
+                        if range_high * 0.995 <= current_price <= range_high * 1.07:
+                            # Anti-Stop-Loss-Hunting based on average lower wicks of the last 15 candles
+                            tail_df = df.iloc[max(0, len(df)-15):]
+                            lower_wicks = tail_df.apply(lambda r: float(min(r["Open"], r["Close"]) - r["Low"]), axis=1)
+                            avg_lower_wick = float(lower_wicks.mean())
+                            
+                            sl_buffer = max(avg_lower_wick, range_low * 0.003)
+                            sl_buffer = min(sl_buffer, range_low * 0.015) # Cap at 1.5% max
+                            stop_loss = round(range_low - sl_buffer, 2)
+                            
+                            risk = current_price - stop_loss
+                            if risk <= 0 or (risk / current_price) > 0.055:
                                 continue
                                 
-                            has_breakout = False
-                            breakout_idx = -1
-                            for b in range(end_idx, len(df) - 1):
-                                if df.iloc[b]["Close"] > range_high:
-                                    has_breakout = True
-                                    breakout_idx = b
-                                    break
-                            if not has_breakout:
+                            # 3 Multi-Tier Intraday Resistance Targets (Small, Mid, Major chart resistances)
+                            t1, t2, t3 = find_chart_targets_buy(df, current_price, range_high, range_low)
+                            target = t1 # Primary short-term target
+                            
+                            # Check 1st/2nd Day Breakout limit (avoid profit booking on 3rd day+ extended stocks)
+                            if not check_breakout_days_limit(df, "BUY") and not force_all_directions:
+                                logger.info(f"Scanner: {symbol} skipped due to extended breakout days filter (consecutive green days)")
                                 continue
                                 
-                            has_retest = False
-                            for r in range(breakout_idx + 1, len(df)):
-                                c_low = df.iloc[r]["Low"]
-                                if range_high * 0.985 <= c_low <= range_high * 1.015:
-                                    has_retest = True
-                                    break
-                            if not has_retest:
-                                continue
-                                
-                            if range_high * 0.995 <= current_price <= range_high * 1.07:
-                                # Anti-Stop-Loss-Hunting based on average lower wicks of the last 15 candles
-                                tail_df = df.iloc[max(0, len(df)-15):]
-                                lower_wicks = tail_df.apply(lambda r: float(min(r["Open"], r["Close"]) - r["Low"]), axis=1)
-                                avg_lower_wick = float(lower_wicks.mean())
-                                
-                                sl_buffer = max(avg_lower_wick, range_low * 0.003)
-                                sl_buffer = min(sl_buffer, range_low * 0.015) # Cap at 1.5% max
-                                stop_loss = round(range_low - sl_buffer, 2)
-                                
-                                risk = current_price - stop_loss
-                                if risk <= 0 or (risk / current_price) > 0.055:
+                            # Daily EMA Filters: Price must be above 50, 100, and 200 EMA
+                            emas = get_daily_emas(symbol)
+                            if emas:
+                                ema50 = emas["ema50"]
+                                ema100 = emas["ema100"]
+                                ema200 = emas["ema200"]
+                                if current_price < ema50 or current_price < ema100 or current_price < ema200:
                                     continue
-                                    
-                                # 3 Multi-Tier Intraday Resistance Targets (Small, Mid, Major chart resistances)
-                                t1, t2, t3 = find_chart_targets_buy(df, current_price, range_high, range_low)
-                                target = t1 # Primary short-term target
+                                reason_txt = f"HH/HL Trend (+{stock_gain:.1f}%). Above Daily EMAs (50: ₹{ema50}, 100: ₹{ema100}, 200: ₹{ema200}). Range High (₹{range_high:.2f}) breakout & retest hold. Anti-Hunt SL (Wicks Avg): ₹{stop_loss:.2f}. Targets: T1: ₹{t1}, T2: ₹{t2}, T3: ₹{t3}"
+                            else:
+                                reason_txt = f"HH/HL Trend (+{stock_gain:.1f}%). Range High (₹{range_high:.2f}) breakout & retest hold. Anti-Hunt SL (Wicks Avg): ₹{stop_loss:.2f}. Targets: T1: ₹{t1}, T2: ₹{t2}, T3: ₹{t3}"
                                 
-                                # Check 1st/2nd Day Breakout limit (avoid profit booking on 3rd day+ extended stocks)
-                                if not check_breakout_days_limit(df, "BUY") and not force_all_directions:
-                                    logger.info(f"Scanner: {symbol} skipped due to extended breakout days filter (consecutive green days)")
-                                    continue
-                                    
-                                # Daily EMA Filters: Price must be above 50, 100, and 200 EMA
-                                emas = get_daily_emas(symbol)
-                                if emas:
-                                    ema50 = emas["ema50"]
-                                    ema100 = emas["ema100"]
-                                    ema200 = emas["ema200"]
-                                    if current_price < ema50 or current_price < ema100 or current_price < ema200:
-                                        continue
-                                    reason_txt = f"HH/HL Trend (+{stock_gain:.1f}%). Above Daily EMAs (50: ₹{ema50}, 100: ₹{ema100}, 200: ₹{ema200}). Range High (₹{range_high:.2f}) breakout & retest hold. Anti-Hunt SL (Wicks Avg): ₹{stop_loss:.2f}. Targets: T1: ₹{t1}, T2: ₹{t2}, T3: ₹{t3}"
-                                else:
-                                    reason_txt = f"HH/HL Trend (+{stock_gain:.1f}%). Range High (₹{range_high:.2f}) breakout & retest hold. Anti-Hunt SL (Wicks Avg): ₹{stop_loss:.2f}. Targets: T1: ₹{t1}, T2: ₹{t2}, T3: ₹{t3}"
-                                    
-                                signals.append({
-                                    "action": "BUY",
-                                    "price": current_price,
-                                    "stoploss": stop_loss,
-                                    "target": t2,
-                                    "target1": t1,
-                                    "target2": t2,
-                                    "target3": t3,
-                                    "risk_reward": f"1:{(t2 - current_price) / (current_price - stop_loss):.1f}" if (current_price - stop_loss) > 0 else "1:1.8",
-                                    "priority": "HIGH" if (min_gain <= stock_gain <= max_gain) else "NORMAL",
-                                    "breakout_idx": breakout_idx,
-                                    "range_low": range_low,
-                                    "range_high": range_high,
-                                    "reason": reason_txt
-                                })
+                            signals.append({
+                                "action": "BUY",
+                                "price": current_price,
+                                "stoploss": stop_loss,
+                                "target": t2,
+                                "target1": t1,
+                                "target2": t2,
+                                "target3": t3,
+                                "risk_reward": f"1:{(t2 - current_price) / (current_price - stop_loss):.1f}" if (current_price - stop_loss) > 0 else "1:1.8",
+                                "priority": "HIGH" if (min_gain <= stock_gain <= max_gain) else "NORMAL",
+                                "breakout_idx": breakout_idx,
+                                "range_low": range_low,
+                                "range_high": range_high,
+                                "reason": reason_txt
+                            })
                                 
     # 2. Bearish breakdown (SELL) - Lower High / Lower Low Structure & Negative/Surge Momentum
     if is_lh_ll:
@@ -1164,11 +1163,6 @@ def scan_ticker_strategy(symbol, df, nifty_change=0.0, force_all_directions=Fals
                         # 3 Multi-Tier Intraday Support Targets (Small, Mid, Major chart supports)
                         t1, t2, t3 = find_chart_targets_sell(df, current_price, range_high, range_low)
                         target = t1 # Primary short-term target
-                        
-                        # Check 1st/2nd Day Breakdown limit (avoid recovery on 3rd day+ extended stocks)
-                        if not check_breakout_days_limit(df, "SELL") and not force_all_directions:
-                            logger.info(f"Scanner: {symbol} skipped due to extended breakdown days filter (consecutive red days)")
-                            continue
                             
                         # Daily EMA Filters: Price must be below 50, 100, and 200 EMA
                         emas = get_daily_emas(symbol)
