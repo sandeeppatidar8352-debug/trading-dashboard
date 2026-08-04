@@ -830,15 +830,15 @@ def calculate_rsi(series, period=14):
     return 100 - (100 / (1 + rs))
 
 def get_warning_sign_details(symbol, df):
-    if len(df) < 20:
+    if len(df) < 15:
         return {"triggers": [], "count": 0, "status": "SAFE", "res_level": 0.0}
 
     current_price = float(df.iloc[-1]["Close"])
-    tail_15 = df.tail(15)
+    tail_10 = df.tail(10) # Evaluates the last 5 to 10 candles
     warning_triggers = []
     
     # 1. Long upper wicks near resistance (Rejection Wicks)
-    last_candle = tail_15.iloc[-1]
+    last_candle = tail_10.iloc[-1]
     last_close = float(last_candle["Close"])
     last_open = float(last_candle["Open"])
     last_high = float(last_candle["High"])
@@ -850,24 +850,24 @@ def get_warning_sign_details(symbol, df):
         warning_triggers.append("Long upper wick rejection near resistance")
 
     # 2. High volume with little price progress (Selling into strength / Churning)
-    avg_volume = float(tail_15["Volume"].mean())
+    avg_volume = float(tail_10["Volume"].mean())
     last_volume = float(last_candle["Volume"])
     candle_range_pct = (last_high - last_low) / last_low * 100 if last_low > 0 else 1.0
     if last_volume >= avg_volume * 1.6 and candle_range_pct < 0.65:
         warning_triggers.append("High volume with narrow price progress (Selling into strength)")
 
     # 3. Lower Highs & Breakdown of first Higher Low
-    highs = [float(h) for h in tail_15["High"].tolist()]
-    lows = [float(l) for l in tail_15["Low"].tolist()]
-    if len(highs) >= 6:
-        recent_max_high = max(highs[-6:-2])
+    highs = [float(h) for h in tail_10["High"].tolist()]
+    lows = [float(l) for l in tail_10["Low"].tolist()]
+    if len(highs) >= 5:
+        recent_max_high = max(highs[-5:-2])
         latest_high = max(highs[-2:])
-        first_higher_low = min(lows[-6:-2])
+        first_higher_low = min(lows[-5:-2])
         if latest_high < recent_max_high and last_close < first_higher_low:
             warning_triggers.append("Breakdown of first Higher Low & Lower Highs forming")
 
     # 4. Bearish Reversal Candles (Shooting Star / Bearish Engulfing)
-    prev_candle = tail_15.iloc[-2]
+    prev_candle = tail_10.iloc[-2]
     prev_close = float(prev_candle["Close"])
     prev_open = float(prev_candle["Open"])
     is_engulfing = (prev_close > prev_open and last_close < last_open and last_open >= prev_close and last_close <= prev_open)
@@ -883,13 +883,13 @@ def get_warning_sign_details(symbol, df):
         warning_triggers.append(f"Repeated rejection ({rejection_count}x) at resistance level ₹{res_level:.2f}")
 
     # 6. RSI Bearish Divergence
-    if len(df) >= 30:
+    if len(df) >= 20:
         try:
             rsi_series = calculate_rsi(df["Close"])
-            price_peak1 = float(df["High"].iloc[-15:-5].max())
-            rsi_peak1 = float(rsi_series.iloc[-15:-5].max())
-            price_peak2 = float(df["High"].iloc[-5:].max())
-            rsi_peak2 = float(rsi_series.iloc[-5:].max())
+            price_peak1 = float(df["High"].iloc[-10:-4].max())
+            rsi_peak1 = float(rsi_series.iloc[-10:-4].max())
+            price_peak2 = float(df["High"].iloc[-4:].max())
+            rsi_peak2 = float(rsi_series.iloc[-4:].max())
             if price_peak2 > price_peak1 and rsi_peak2 < rsi_peak1 - 2.5:
                 warning_triggers.append("RSI Bearish Divergence (Price higher high, RSI lower high)")
         except Exception:
@@ -911,7 +911,7 @@ def get_warning_sign_details(symbol, df):
     }
 
 def scan_warning_sign_strategy(symbol, df, force_all_directions=False):
-    if len(df) < 20:
+    if len(df) < 15:
         return None
 
     current_price = float(df.iloc[-1]["Close"])
@@ -928,7 +928,7 @@ def scan_warning_sign_strategy(symbol, df, force_all_directions=False):
                     yesterday_close = float(sub_df.iloc[-1]["Close"])
                 if yesterday_close > 0:
                     stock_gain = ((current_price - yesterday_close) / yesterday_close) * 100
-                    if not (1.0 <= stock_gain <= 20.0) and not force_all_directions:
+                    if not (3.0 <= stock_gain <= 16.0) and not force_all_directions:
                         return None
     except Exception as ge:
         logger.debug(f"Warning scanner gain calculation safety fallback for {symbol}: {ge}")
@@ -1026,7 +1026,7 @@ def scan_ticker_strategy(symbol, df, nifty_change=0.0, force_all_directions=Fals
     if is_nifty_bullish or force_all_directions:
         if stock_gain >= 1.0 or force_all_directions:
             if (weekly_gain <= 20.0 or force_all_directions) and ((yesterday_trend == "BULLISH" and yesterday_gain <= 12.0) or force_all_directions):
-                if is_hh_hl or force_all_directions:
+                if is_hh_hl:
                     for range_candles in range(3, 16):
                         for end_idx in range(len(df) - 2, len(df) - 12, -1):
                             if end_idx - range_candles < 0:
@@ -1110,7 +1110,7 @@ def scan_ticker_strategy(symbol, df, nifty_change=0.0, force_all_directions=Fals
                                 })
                                 
     # 2. Bearish breakdown (SELL) - Lower High / Lower Low Structure & Negative/Surge Momentum
-    if is_lh_ll or force_all_directions:
+    if is_lh_ll:
         if stock_gain <= -0.5 or yesterday_gain >= 3.0 or is_lh_ll or force_all_directions:
             is_high_priority = (min_gain <= stock_gain <= max_gain) or (yesterday_trend == "BULLISH" and yesterday_gain >= 5.0)
             priority = "HIGH" if is_high_priority else "NORMAL"
