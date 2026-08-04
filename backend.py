@@ -9,6 +9,7 @@ from flask_cors import CORS
 from kiteconnect import KiteConnect
 import yfinance as yf
 import datetime
+import gc
 
 app = Flask(__name__, static_folder=".", static_url_path="")
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
@@ -1250,7 +1251,7 @@ def perform_market_scan():
         
         new_breakout_signals = []
         new_warning_signals = []
-        chunk_size = 150
+        chunk_size = 40
         
         for i in range(0, len(tickers), chunk_size):
             chunk_tickers = tickers[i:i + chunk_size]
@@ -1263,7 +1264,7 @@ def perform_market_scan():
                         ticker_df = None
                         if len(chunk_tickers) == 1:
                             ticker_df = data.dropna(subset=["Close"])
-                        elif ns_symbol in data.columns.levels[0]:
+                        elif hasattr(data, 'columns') and hasattr(data.columns, 'levels') and ns_symbol in data.columns.levels[0]:
                             ticker_df = data[ns_symbol].dropna(subset=["Close"])
                             
                         if ticker_df is not None and len(ticker_df) >= 20:
@@ -1291,6 +1292,8 @@ def perform_market_scan():
                                         )
                     except Exception:
                         pass
+                del data
+                gc.collect()
             except Exception as ce:
                 logger.error(f"Error downloading chunk {i}: {ce}")
                 
@@ -1537,12 +1540,24 @@ Feel free to ask me specifically about Stop Loss, Targets, Market Structure, or 
 
     return jsonify({"success": True, "reply": reply})
 
-# Start scanner thread for cloud WSGI deployments (Render / Gunicorn)
+def keepalive_worker():
+    while True:
+        time.sleep(600)
+        try:
+            requests.get("https://sandeeps-trade-dashboard.onrender.com/api/config-status", timeout=5)
+        except Exception:
+            pass
+
+# Start scanner thread and keepalive for cloud WSGI deployments (Render / Gunicorn)
 try:
     if not any(t.name == "MarketScannerThread" for t in threading.enumerate()):
         scanner_th = threading.Thread(target=run_market_scanner, name="MarketScannerThread", daemon=True)
         scanner_th.start()
         logger.info("Market Scanner Thread started for Cloud Deployment.")
+    if not any(t.name == "KeepAliveThread" for t in threading.enumerate()):
+        ka_th = threading.Thread(target=keepalive_worker, name="KeepAliveThread", daemon=True)
+        ka_th.start()
+        logger.info("Keep-Alive Thread started to prevent Render sleep.")
 except Exception as _th_err:
     logger.error(f"Scanner thread init error: {_th_err}")
 
