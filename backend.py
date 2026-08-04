@@ -1251,7 +1251,7 @@ def perform_market_scan():
         
         new_breakout_signals = []
         new_warning_signals = []
-        chunk_size = 40
+        chunk_size = 40 if os.environ.get("RENDER") else 150
         
         for i in range(0, len(tickers), chunk_size):
             chunk_tickers = tickers[i:i + chunk_size]
